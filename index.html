@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RC Weekly</title>
+<meta name="claude:search" content="RC Weekly est un suivi d’objectifs hebdomadaires pensé pour le téléphone. On ajoute, coche et supprime des objectifs semaine par semaine, avec des notes et un compteur de pompes. Aussi appelé tracker d’habitudes ou to-do de la semaine.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef1f8;--card:#fff;--ink:#141b33;--soft:#5b6480;--top:#2338c9;--on:#fff;--hit:#ffd23f;--line:#d3d9ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1124;--card:#181e38;--ink:#eef1fb;--soft:#a0a9c8;--top:#1d2c9e;--line:#2d3557}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d1124;--card:#181e38;--ink:#eef1fb;--soft:#a0a9c8;--top:#1d2c9e;--line:#2d3557}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:14px}
+header{background:var(--top);color:var(--on);border-radius:20px;padding:18px}
+h1{margin:0;font:700 46px/1 "Barlow Condensed",Impact,sans-serif}
+nav{display:flex;align-items:center;justify-content:space-between;margin:12px 0;font-weight:600;text-align:center}
+nav button{width:44px;height:44px;border:0;border-radius:50%;background:#ffffff26;color:inherit;font-size:24px}
+#bar{display:flex;gap:4px;height:12px;margin-bottom:8px}
+#bar i{flex:1;border-radius:3px;background:#ffffff33}#bar i.ok{background:var(--hit)}
+#sum{display:flex;justify-content:space-between}
+input,textarea,button{font:inherit;color:inherit}
+input:not([type=checkbox]),textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+#add{display:flex;gap:8px;margin:14px 0}#add input{flex:1;background:var(--card)}
+.main{background:var(--top);color:var(--on);border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+ul{list-style:none;margin:0;padding:0}
+li{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:12px}
+.row input{width:30px;height:30px;flex:none;accent-color:var(--top)}
+.name{flex:1;font-weight:600;overflow-wrap:anywhere}
+li.done .name{text-decoration:line-through;color:var(--soft)}
+.more,.del{background:none;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.pompes{display:flex;align-items:center;gap:10px;margin:10px 0 0 42px;color:var(--soft)}
+.pompes input{width:90px;color:var(--ink)}
+.panel textarea{width:100%;margin:10px 0 8px}
+#msg{color:var(--soft);text-align:center;padding:8px}
+:root:root.noir{color-scheme:dark;--bg:#000;--card:#121212;--ink:#fff;--soft:#a3a3a3;--top:#1a1a1a;--on:#fff;--line:#333}
+.noir .row input{accent-color:var(--hit)}.noir .main{background:var(--hit);color:#000}
+</style></head><body><main>
+<header><h1>RC Weekly</h1>
+<nav><button id="prev" aria-label="Semaine précédente">‹</button><span id="week"></span><button id="next" aria-label="Semaine suivante">›</button></nav>
+<div id="bar"></div><div id="sum"><span id="count"></span><span id="total"></span></div></header>
+<form id="add"><input id="new" placeholder="Objectif de la semaine" aria-label="Nouvel objectif" maxlength="140"><button class="main">Ajouter</button></form>
+<ul id="list"></ul><div id="msg"></div><div id="status" style="text-align:center;color:var(--soft);font-size:14px"></div>
+</main><script>
+const $=id=>document.getElementById(id);
+let W={},off=0,mode='load',col=null,open=new Set(),timers={},dirty={},busy={};
+function monday(){const d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7+off*7);return d}
+const iso=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+const key=()=>iso(monday());
+const items=()=>W[key()]||[];
+const previous=()=>Object.keys(W).filter(k=>k<key()&&W[k].length).sort().pop();
+
+function head(){
+  const a=monday(),b=new Date(a);b.setDate(a.getDate()+6);
+  const f=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  $('week').textContent=(off===0?'Cette semaine, ':'Semaine ')+'du '+f(a)+' au '+f(b);
+  const l=items(),n=l.filter(x=>x.done).length;
+  $('bar').replaceChildren(...l.map((x,i)=>{const s=document.createElement('i');if(i<n)s.className='ok';return s}));
+  $('count').textContent=l.length?n+' sur '+l.length+' faits':'Aucun objectif';
+  $('total').textContent='Pompes : '+l.reduce((t,x)=>t+(+x.pompes||0),0);
+}
+function render(){
+  head();
+  $('list').replaceChildren(...items().map(x=>{
+    const li=document.createElement('li');li.dataset.id=x.id;li.className=x.done?'done':'';
+    li.innerHTML='<div class="row"><input type="checkbox" aria-label="Fait"><span class="name"></span><button class="more">Infos</button></div><label class="pompes">Pompes <input type="number" inputmode="numeric" min="0" placeholder="0"></label><div class="panel"><textarea rows="3" placeholder="Plus d’infos…" aria-label="Plus d’infos" maxlength="2000"></textarea><button class="del">Supprimer</button></div>';
+    li.querySelector('[type=checkbox]').checked=x.done;
+    li.querySelector('.name').textContent=x.name+(x.note?' •':'');
+    li.querySelector('[type=number]').value=x.pompes;
+    li.querySelector('textarea').value=x.note;
+    li.querySelector('.panel').hidden=!open.has(x.id);
+    return li}));
+  const m=$('msg');m.textContent='';
+  if(mode==='load')m.textContent='Chargement…';
+  else if(!items().length){
+    m.textContent='Écris ce que tu dois faire cette semaine. ';
+    if(previous()){const b=document.createElement('button');b.className='more';b.textContent='Reprendre les objectifs précédents';
+      b.onclick=()=>{W[key()]=W[previous()].map((x,i)=>({...x,id:Date.now()+'-'+i,done:false,pompes:''}));save();render()};m.append(document.createElement('br'),b)}
+  }
+}
+function save(){
+  const k=key();
+  if(mode==='local'){try{localStorage.setItem('rcw',JSON.stringify(W))}catch(e){$('status').textContent='Impossible d’enregistrer sur cet appareil.'}return}
+  dirty[k]=true;clearTimeout(timers[k]);timers[k]=setTimeout(()=>flush(k),500);
+}
+async function flush(k){
+  clearTimeout(timers[k]);delete timers[k];
+  if(busy[k])return;busy[k]=true;
+  while(dirty[k]){dirty[k]=false;
+    try{await col.doc(k).set({k,items:W[k]});$('status').textContent=''}
+    catch(e){dirty[k]=true;$('status').textContent='Pas encore enregistré. Modifie à nouveau pour réessayer.';break}}
+  busy[k]=false;
+}
+document.addEventListener('visibilitychange',()=>{if(col)Object.keys(dirty).forEach(k=>dirty[k]&&flush(k))});
+$('add').onsubmit=e=>{e.preventDefault();const name=$('new').value.trim();if(!name||mode==='load')return;
+  W[key()]=[...items(),{id:String(Date.now()),name,done:false,pompes:'',note:''}];$('new').value='';save();render()};
+$('prev').onclick=()=>{off--;render()};$('next').onclick=()=>{off++;render()};
+const found=el=>items().find(x=>x.id===el.closest('li').dataset.id);
+$('list').addEventListener('input',e=>{const x=found(e.target),t=e.target;if(!x)return;
+  if(t.type==='checkbox'){x.done=t.checked;t.closest('li').className=x.done?'done':''}
+  else if(t.type==='number')x.pompes=t.value;else x.note=t.value;
+  save();head()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=found(b);if(!x)return;
+  if(b.className==='more'){open.has(x.id)?open.delete(x.id):open.add(x.id);render()}
+  else if(b.textContent==='Supprimer')b.textContent='Confirmer la suppression';
+  else{W[key()]=items().filter(y=>y!==x);save();render()}});
+function local(){mode='local';try{W=JSON.parse(localStorage.getItem('rcw'))||{}}catch(e){}$('status').textContent='Enregistré sur cet appareil seulement.';render()}
+document.documentElement.classList.add('noir');
+render();
+(async()=>{
+  try{
+    if(window.claude&&claude.use){
+      const db=await claude.use('db'),user=await claude.use('user'),id=user&&await user.id();
+      if(db&&id){
+        col=db.collection('data/users/'+id);
+        const fail=()=>{$('msg').textContent='Chargement impossible. Ferme puis rouvre l’app.'};
+        const wait=setTimeout(fail,10000);
+        col.onSnapshot(s=>{
+          if(mode==='load'&&!s.docs.length&&s.metadata&&s.metadata.fromCache)return;
+          clearTimeout(wait);
+          s.docs.forEach(d=>{const v=d.data();if(!dirty[v.k]&&!busy[v.k])W[v.k]=JSON.parse(JSON.stringify(v.items||[]))});
+          mode='db';
+          $('list').contains(document.activeElement)?head():render();
+        },fail);
+        return;
+      }
+    }
+  }catch(e){}
+  local();
+})();
+</script></body></html>
