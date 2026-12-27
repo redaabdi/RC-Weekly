@@ -58,7 +58,7 @@ function head(){
   const l=items(),n=l.filter(x=>x.done).length;
   $('bar').replaceChildren(...l.map((x,i)=>{const s=document.createElement('i');if(i<n)s.className='ok';return s}));
   $('count').textContent=l.length?n+' sur '+l.length+' faits':'Aucun objectif';
-  $('total').textContent='Pompes : '+l.reduce((t,x)=>t+(+x.pompes||0),0);
+  $('total').textContent='Pompes restantes : '+l.reduce((t,x)=>t+(x.done?0:(+x.pompes||0)),0);
 }
 function render(){
   head();
